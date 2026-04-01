@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { getUserModel, findUserWithPassword } = require('../utils/modelHelper.js');
+const { getStorageMode } = require('../config/database.js');
 const bcrypt = require('bcryptjs');
 
 const generateToken = (id) => {
@@ -17,21 +18,22 @@ const register = async (req, res, next) => {
     const { name, email, password, role, phone, dateOfBirth, address, specialization, licenseNumber, bloodGroup, emergencyContact } = req.body;
 
     const User = getUserModel();
+    const normalizedEmail = String(email || '').toLowerCase().trim();
 
     // Check if user exists
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email: normalizedEmail });
     if (userExists) {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    // Hash password for in-memory storage
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const useInMemory = getStorageMode();
+    const passwordToStore = useInMemory ? await bcrypt.hash(password, 10) : password;
 
     // Create user
     const user = await User.create({
       name,
-      email,
-      password: hashedPassword,
+      email: normalizedEmail,
+      password: passwordToStore,
       role: role || 'patient',
       phone,
       dateOfBirth,
@@ -40,13 +42,9 @@ const register = async (req, res, next) => {
       licenseNumber,
       bloodGroup,
       emergencyContact,
+      isActive: true,
       lastLogin: new Date()
     });
-
-    // For MongoDB, save is needed
-    if (user.save) {
-      await user.save();
-    }
 
     const token = generateToken(user._id);
 
