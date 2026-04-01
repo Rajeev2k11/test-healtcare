@@ -21,15 +21,47 @@ export const PatientDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        if (!user?._id) return;
+
         const [statsResponse, appointmentsResponse, analysesResponse, trendsResponse] = await Promise.all([
           userService.getStats(),
           appointmentService.getAll().catch(() => ({ appointments: [] })),
           aiService.getAll().catch(() => ({ analyses: [] })),
           userService.getTrends().catch(() => ({ trends: [] })),
         ]);
-        setStats(statsResponse.stats);
-        const appointments = appointmentsResponse.appointments || [];
-        setRecentAppointments(appointments.slice(0, 3));
+
+        const getAppointmentPatientId = (appointment) =>
+          appointment?.patient?._id ||
+          appointment?.patient ||
+          appointment?.patientId ||
+          appointment?.user?._id ||
+          appointment?.user;
+
+        const allAppointments = appointmentsResponse.appointments || [];
+        const myAppointments = allAppointments.filter(
+          (apt) => String(getAppointmentPatientId(apt)) === String(user._id)
+        );
+
+        const upcomingAppointments = myAppointments.filter(
+          (apt) =>
+            apt.status !== 'completed' &&
+            apt.status !== 'cancelled' &&
+            new Date(apt.appointmentDate) >= new Date()
+        );
+
+        setStats({
+          ...(statsResponse.stats || {}),
+          myAppointments: myAppointments.length,
+          upcomingAppointments: upcomingAppointments.length,
+        });
+
+        const myAppointmentsSorted = [...myAppointments].sort((a, b) => {
+          const aDate = new Date(`${a.appointmentDate}T${a.appointmentTime || '00:00'}`);
+          const bDate = new Date(`${b.appointmentDate}T${b.appointmentTime || '00:00'}`);
+          return bDate - aDate;
+        });
+
+        setRecentAppointments(myAppointmentsSorted.slice(0, 3));
         const analyses = analysesResponse.analyses || [];
         setRecentAnalyses(analyses.slice(0, 3));
         setTrends(trendsResponse.trends || []);
@@ -41,7 +73,7 @@ export const PatientDashboard = () => {
     };
 
     fetchData();
-  }, []);
+  }, [user?._id]);
 
   if (loading) {
     return <div className="text-center py-12">Loading...</div>;

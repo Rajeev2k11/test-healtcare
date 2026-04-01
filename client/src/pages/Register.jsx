@@ -41,7 +41,7 @@ export const Register = () => {
     setLoading(true);
 
     try {
-      const { password, confirmPassword, ...userData } = formData;
+      const { confirmPassword, ...userData } = formData;
       await register(userData);
       const user = JSON.parse(localStorage.getItem('user'));
       if (user.role === 'admin') {
@@ -52,7 +52,12 @@ export const Register = () => {
         navigate('/patient/dashboard');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      const apiErrors = err.response?.data?.errors;
+      if (Array.isArray(apiErrors) && apiErrors.length > 0) {
+        setError(apiErrors.map((e) => e.msg).join('\n'));
+      } else {
+        setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
